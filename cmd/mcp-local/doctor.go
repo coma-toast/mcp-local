@@ -8,6 +8,7 @@ import (
 	"syscall"
 
 	"github.com/coma-toast/mcp-local/internal/mgr/agents"
+	"github.com/coma-toast/mcp-local/internal/mgr/antigravity"
 	"github.com/coma-toast/mcp-local/internal/mgr/claudedesktop"
 	"github.com/coma-toast/mcp-local/internal/mgr/config"
 	"github.com/coma-toast/mcp-local/internal/mgr/cursor"
@@ -162,6 +163,7 @@ func missingRegistrations(cfg *config.ManagerConfig, svc config.ServiceConfig) [
 		{t.OpenCode, "OpenCode", opencode.ConfigPath()},
 		{t.Cursor, "Cursor", cursor.ConfigPath()},
 		{t.Claude, "Claude Desktop", claudedesktop.ConfigPath()},
+		{t.Antigravity, "Antigravity", antigravity.ConfigPath()},
 	} {
 		if h.on && !isRegisteredInFile(h.path, svc.Name) {
 			missing = append(missing, h.name)

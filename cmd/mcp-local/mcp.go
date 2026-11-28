@@ -11,6 +11,7 @@ import (
 
 	"github.com/coma-toast/mcp-local/internal/mcpserver"
 	"github.com/coma-toast/mcp-local/internal/mgr/agents"
+	"github.com/coma-toast/mcp-local/internal/mgr/antigravity"
 	"github.com/coma-toast/mcp-local/internal/mgr/asttools"
 	"github.com/coma-toast/mcp-local/internal/mgr/claudedesktop"
 	"github.com/coma-toast/mcp-local/internal/mgr/config"
@@ -94,13 +95,13 @@ func registerControlTools(s *mcpserver.Server) {
 
 	s.Register(mcpserver.ToolDef{
 		Name:        "register_service",
-		Description: "Register a service with enabled agents (OpenCode, Cursor, Claude Desktop).",
+		Description: "Register a service with enabled agents (OpenCode, Cursor, Claude Desktop, Antigravity).",
 		InputSchema: nameSchema("Service name"),
 	}, toolRegisterService)
 
 	s.Register(mcpserver.ToolDef{
 		Name:        "deregister_service",
-		Description: "Remove a service's entries from OpenCode, Cursor, and Claude Desktop.",
+		Description: "Remove a service's entries from OpenCode, Cursor, Claude Desktop, and Antigravity.",
 		InputSchema: nameSchema("Service name"),
 	}, toolDeregisterService)
 
@@ -256,9 +257,10 @@ func toolServiceStatus(_ context.Context, raw json.RawMessage) (string, error) {
 		"port":   svc.Port,
 		"stale":  st.Stale,
 		"registered": map[string]bool{
-			"opencode": isRegisteredInFile(opencode.ConfigPath(), svc.Name),
-			"cursor":   isRegisteredInFile(cursor.ConfigPath(), svc.Name),
-			"claude":   isRegisteredInFile(claudedesktop.ConfigPath(), svc.Name),
+			"opencode":    isRegisteredInFile(opencode.ConfigPath(), svc.Name),
+			"cursor":      isRegisteredInFile(cursor.ConfigPath(), svc.Name),
+			"claude":      isRegisteredInFile(claudedesktop.ConfigPath(), svc.Name),
+			"antigravity": isRegisteredInFile(antigravity.ConfigPath(), svc.Name),
 		},
 	})
 }

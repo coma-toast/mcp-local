@@ -13,9 +13,10 @@ import (
 )
 
 type AgentsConfig struct {
-	OpenCode bool `yaml:"opencode"`
-	Cursor   bool `yaml:"cursor"`
-	Claude   bool `yaml:"claude"`
+	OpenCode    bool `yaml:"opencode"`
+	Cursor      bool `yaml:"cursor"`
+	Claude      bool `yaml:"claude"`
+	Antigravity bool `yaml:"antigravity,omitempty"`
 }
 
 type ServiceConfig struct {

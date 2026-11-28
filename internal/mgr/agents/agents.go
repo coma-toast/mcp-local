@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/coma-toast/mcp-local/internal/mgr/antigravity"
 	"github.com/coma-toast/mcp-local/internal/mgr/claudedesktop"
 	"github.com/coma-toast/mcp-local/internal/mgr/config"
 	"github.com/coma-toast/mcp-local/internal/mgr/cursor"
@@ -14,22 +15,24 @@ import (
 )
 
 const (
-	HostOpenCode = "opencode"
-	HostCursor   = "cursor"
-	HostClaude   = "claude"
+	HostOpenCode    = "opencode"
+	HostCursor      = "cursor"
+	HostClaude      = "claude"
+	HostAntigravity = "antigravity"
 )
 
 // Warn receives non-fatal warnings (installer fallbacks, installer warnings).
 var Warn io.Writer = os.Stderr
 
 type Targets struct {
-	OpenCode bool
-	Cursor   bool
-	Claude   bool
+	OpenCode    bool
+	Cursor      bool
+	Claude      bool
+	Antigravity bool
 }
 
 func DefaultTargets() Targets {
-	return Targets{OpenCode: true, Cursor: true, Claude: true}
+	return Targets{OpenCode: true, Cursor: true, Claude: true, Antigravity: true}
 }
 
 // TargetsFromConfig is the `agents:` block as written (all false = no hosts); without an
@@ -38,7 +41,12 @@ func TargetsFromConfig(cfg config.ManagerConfig) Targets {
 	if cfg.Agents == nil {
 		return DefaultTargets()
 	}
-	return Targets{OpenCode: cfg.Agents.OpenCode, Cursor: cfg.Agents.Cursor, Claude: cfg.Agents.Claude}
+	return Targets{
+		OpenCode:    cfg.Agents.OpenCode,
+		Cursor:      cfg.Agents.Cursor,
+		Claude:      cfg.Agents.Claude,
+		Antigravity: cfg.Agents.Antigravity,
+	}
 }
 
 // Hosts lists the enabled host names in a stable order.
@@ -52,6 +60,9 @@ func (t Targets) Hosts() []string {
 	}
 	if t.Claude {
 		hosts = append(hosts, HostClaude)
+	}
+	if t.Antigravity {
+		hosts = append(hosts, HostAntigravity)
 	}
 	return hosts
 }
@@ -145,6 +156,8 @@ func hostAgent(host string) (jsonagent.Agent, error) {
 		return cursor.Agent(), nil
 	case HostClaude:
 		return claudedesktop.Agent(), nil
+	case HostAntigravity:
+		return antigravity.Agent(), nil
 	}
 	return jsonagent.Agent{}, fmt.Errorf("unknown agent host %q", host)
 }

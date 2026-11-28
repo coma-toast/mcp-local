@@ -9,7 +9,7 @@ Guidance for AI coding assistants operating on or through **mcp-local**, the loc
 | Responsibility | mcp-local | MCP server (e.g. ast-mcp) |
 |----------------|-----------|---------------------------|
 | Start/stop/restart binaries | Yes | N/A |
-| Register `mcp.json` / `opencode.jsonc` / Claude Desktop | Yes (delegates to `ast-mcp install` for ast-context-cache v4+) | `ast-mcp install` |
+| Register `mcp.json` / `opencode.jsonc` / Claude Desktop / Antigravity | Yes (delegates to `ast-mcp install` for ast-context-cache v4+) | `ast-mcp install` |
 | stdio → HTTP relay (`mcp-local bridge`) | Yes | Serves Streamable HTTP |
 | Tool tier policy file (`tools.json`) | Writes from config | Reads at startup |
 | Serve MCP over HTTP/stdio | No | Yes |
@@ -25,6 +25,7 @@ Guidance for AI coding assistants operating on or through **mcp-local**, the loc
 | `~/.cursor/mcp.json` | Cursor MCP entries (`mcpServers`) |
 | `~/.config/opencode/opencode.jsonc` (or `.json`) | OpenCode MCP entries (`mcp`) |
 | Claude Desktop config | OS-specific `claude_desktop_config.json`; see `internal/mgr/claudedesktop` |
+| `~/.gemini/config/mcp_config.json` | Antigravity MCP entries (`mcpServers`) |
 | `~/.mcp-local/backups/<YYYYMMDD-HHMMSS>/` | Original agent config before each mcp-local edit (path `/` → `%`, last 5 kept per file) |
 
 Build output: `./bin/mcp-local` after `make` in this repo.
@@ -33,7 +34,7 @@ Build output: `./bin/mcp-local` after `make` in this repo.
 
 **Prefer mcp-local** when the user’s stack is already defined in `config.yaml` or they want lifecycle + registration in one place.
 
-**Do not** hand-edit the managed keys (`url`, `headers`, `command`, `args`, `env`/`environment`, `type`) of mcp-local's entries in `~/.cursor/mcp.json`, OpenCode's `mcp` block, or Claude Desktop's `mcpServers`—they are rewritten on the next `start`, `restart`, or `register`. Other keys in those entries (`enabled`, `disabled`, `timeout`, …) and everything else in those files (other servers, comments, formatting) are left untouched: mcp-local patches only `<block>/<service name>` and writes atomically after a backup.
+**Do not** hand-edit the managed keys (`url`, `headers`, `command`, `args`, `env`/`environment`, `type`) of mcp-local's entries in `~/.cursor/mcp.json`, OpenCode's `mcp` block, Claude Desktop's `mcpServers`, or `~/.gemini/config/mcp_config.json`—they are rewritten on the next `start`, `restart`, or `register`. Other keys in those entries (`enabled`, `disabled`, `timeout`, …) and everything else in those files (other servers, comments, formatting) are left untouched: mcp-local patches only `<block>/<service name>` and writes atomically after a backup.
 
 **Do** use shell commands below; use `mcp-local status --plain` and `mcp-local validate` before assuming a service is up.
 
@@ -73,7 +74,7 @@ mcp-local rebuild <service>          # build_command + re-register
 mcp-local register [service]       # --dry-run to preview
 mcp-local deregister [service]     # no name: stopped HTTP services with a port, only entries mcp-local wrote
 mcp-local registered [service]     # ✅/❌ per agent
-mcp-local import [--source opencode|cursor|claude]  # pull entries into config.yaml
+mcp-local import [--source opencode|cursor|claude|antigravity]  # pull entries into config.yaml
 ```
 
 Enable agents in config:
@@ -83,9 +84,10 @@ agents:
   opencode: true
   cursor: true
   claude: true
+  antigravity: true
 ```
 
-If the `agents:` key is missing, mcp-local registers with OpenCode + Cursor + Claude (legacy behavior). If it is present, only hosts set to `true` are used (all `false` = none).
+If the `agents:` key is missing, mcp-local registers with OpenCode + Cursor + Claude + Antigravity (legacy behavior). If it is present, only hosts set to `true` are used (all `false` = none).
 
 Entry shapes per host:
 
@@ -94,6 +96,7 @@ Entry shapes per host:
 | OpenCode (`mcp`) | `{"type":"remote","url":…,"enabled":true,"timeout":30000}` | `{"type":"local","command":[…],"environment":{…}}` |
 | Cursor (`mcpServers`) | `{"url":…}` | `{"command":…,"args":[…],"env":{…}}` |
 | Claude Desktop (`mcpServers`) | `{"command":"<abs path>/mcp-local","args":["bridge",<mcp_url>]}` | `{"type":"stdio","command":…,"args":[…],"env":{…}}` |
+| Antigravity (`mcpServers`) | `{"url":…}` | `{"command":…,"args":[…],"env":{…}}` |
 
 Claude Desktop cannot connect to HTTP servers itself, so HTTP services run through `mcp-local bridge`.
 
