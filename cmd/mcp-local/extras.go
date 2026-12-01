@@ -21,6 +21,7 @@ import (
 
 	"github.com/coma-toast/mcp-local/internal/bridge"
 	"github.com/coma-toast/mcp-local/internal/mgr/agents"
+	"github.com/coma-toast/mcp-local/internal/mgr/antigravity"
 	"github.com/coma-toast/mcp-local/internal/mgr/asttools"
 	"github.com/coma-toast/mcp-local/internal/mgr/claudedesktop"
 	"github.com/coma-toast/mcp-local/internal/mgr/config"
@@ -546,6 +547,7 @@ func cmdRegistered() *cobra.Command {
 				ocRegistered := false
 				curRegistered := false
 				claudeRegistered := false
+				agRegistered := false
 				if targets.OpenCode {
 					ocRegistered = isRegisteredInFile(opencode.ConfigPath(), name)
 				}
@@ -554,6 +556,9 @@ func cmdRegistered() *cobra.Command {
 				}
 				if targets.Claude {
 					claudeRegistered = isRegisteredInFile(claudedesktop.ConfigPath(), name)
+				}
+				if targets.Antigravity {
+					agRegistered = isRegisteredInFile(antigravity.ConfigPath(), name)
 				}
 				ocStr := "❌"
 				if ocRegistered {
@@ -567,7 +572,11 @@ func cmdRegistered() *cobra.Command {
 				if claudeRegistered {
 					claudeStr = "✅"
 				}
-				fmt.Printf("%-24s  OpenCode: %s  Cursor: %s  Claude: %s\n", name, ocStr, curStr, claudeStr)
+				agStr := "❌"
+				if agRegistered {
+					agStr = "✅"
+				}
+				fmt.Printf("%-24s  OpenCode: %s  Cursor: %s  Claude: %s  Antigravity: %s\n", name, ocStr, curStr, claudeStr, agStr)
 			}
 			return nil
 		},
@@ -660,7 +669,7 @@ func cmdRegister() *cobra.Command {
 	var dryRun bool
 	c := &cobra.Command{
 		Use:   "register [service]",
-		Short: "Register service(s) with OpenCode, Cursor, and Claude",
+		Short: "Register service(s) with OpenCode, Cursor, Claude, and Antigravity",
 		Example: `  mcp-local register
   mcp-local register my-server
   mcp-local register --dry-run`,
@@ -698,6 +707,9 @@ func cmdRegister() *cobra.Command {
 					if targets.Claude {
 						fmt.Printf("  %-24s → claude\n", svc.Name)
 					}
+					if targets.Antigravity {
+						fmt.Printf("  %-24s → antigravity\n", svc.Name)
+					}
 				}
 				return nil
 			}
@@ -714,6 +726,9 @@ func cmdRegister() *cobra.Command {
 				if targets.Claude {
 					fmt.Printf("  %-24s → claude\n", svc.Name)
 				}
+				if targets.Antigravity {
+					fmt.Printf("  %-24s → antigravity\n", svc.Name)
+				}
 			}
 			return nil
 		},
@@ -726,7 +741,7 @@ func cmdDeregister() *cobra.Command {
 	var dryRun bool
 	c := &cobra.Command{
 		Use:   "deregister [service]",
-		Short: "Remove MCP entries from OpenCode, Cursor, and Claude configs",
+		Short: "Remove MCP entries from OpenCode, Cursor, Claude, and Antigravity configs",
 		Long: `Without a service name: removes the entries of HTTP services with a port that is not in use,
 and only entries mcp-local wrote itself (entries it did not write are skipped with a note).
 With a name: always removes that service's entries.`,
@@ -767,6 +782,9 @@ With a name: always removes that service's entries.`,
 					}
 					if targets.Claude {
 						fmt.Printf("  %-24s ← claude\n", name)
+					}
+					if targets.Antigravity {
+						fmt.Printf("  %-24s ← antigravity\n", name)
 					}
 				}
 				return nil
@@ -1073,11 +1091,12 @@ func cmdImport() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "import",
 		Short: "Import MCP configs from agents into config.yaml",
-		Long:  "Reads existing MCP configurations from OpenCode, Cursor, or Claude Desktop and imports them as services in config.yaml.",
+		Long:  "Reads existing MCP configurations from OpenCode, Cursor, Claude Desktop, or Antigravity and imports them as services in config.yaml.",
 		Example: `  mcp-local import
   mcp-local import --from opencode
   mcp-local import --from cursor
-  mcp-local import --from claude`,
+  mcp-local import --from claude
+  mcp-local import --from antigravity`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := mustConfig()
 			existing := make(map[string]bool)
@@ -1085,7 +1104,7 @@ func cmdImport() *cobra.Command {
 				existing[s.Name] = true
 			}
 			var imported int
-			sources := []string{"opencode", "cursor", "claude"}
+			sources := []string{"opencode", "cursor", "claude", "antigravity"}
 			if source != "" {
 				sources = []string{source}
 			}
@@ -1101,6 +1120,9 @@ func cmdImport() *cobra.Command {
 					blockKey = "mcpServers"
 				case "claude":
 					path = claudedesktop.ConfigPath()
+					blockKey = "mcpServers"
+				case "antigravity":
+					path = antigravity.ConfigPath()
 					blockKey = "mcpServers"
 				}
 				data, err := os.ReadFile(path)
@@ -1144,17 +1166,20 @@ func cmdImport() *cobra.Command {
 			return nil
 		},
 	}
-	c.Flags().StringVar(&source, "from", "", "Source agent: opencode, cursor, or claude (default: all)")
+	c.Flags().StringVar(&source, "from", "", "Source agent: opencode, cursor, claude, or antigravity (default: all)")
 	return c
 }
 
-// serviceFromEntry converts an OpenCode, Cursor or Claude Desktop entry into a service,
+// serviceFromEntry converts an OpenCode, Cursor, Claude Desktop, or Antigravity entry into a service,
 // keeping everything register writes back (args, env, headers) so a later register doesn't
 // clobber the entry. ok is false when the entry has neither a command nor a URL.
 func serviceFromEntry(name string, entry map[string]interface{}) (config.ServiceConfig, bool) {
 	svc := config.ServiceConfig{Name: name}
 	entryType, _ := entry["type"].(string)
 	url, _ := entry["url"].(string)
+	if url == "" {
+		url, _ = entry["serverUrl"].(string)
+	}
 	if bridge, headers, ok := bridgeEntry(entry); ok {
 		svc.MCPType, svc.MCPURL, svc.Headers = "http", bridge, headers
 	} else if url != "" || entryType == "remote" || entryType == "http" || entryType == "sse" || entryType == "streamable-http" {

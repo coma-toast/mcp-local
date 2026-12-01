@@ -364,6 +364,9 @@ func registerStartedTo(cfg *config.ManagerConfig, started []config.ServiceConfig
 		if targets.Claude {
 			fmt.Fprintln(out, "  ✅ Claude registration complete")
 		}
+		if targets.Antigravity {
+			fmt.Fprintln(out, "  ✅ Antigravity registration complete")
+		}
 	}
 }
 

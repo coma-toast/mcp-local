@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/coma-toast/mcp-local/internal/mgr/antigravity"
 	"github.com/coma-toast/mcp-local/internal/mgr/claudedesktop"
 	"github.com/coma-toast/mcp-local/internal/mgr/config"
 	"github.com/coma-toast/mcp-local/internal/mgr/cursor"
@@ -198,7 +199,7 @@ func TestRegisterAll_DelegatesOnlyForASTContextCache(t *testing.T) {
 	if _, err := os.Stat(log); !os.IsNotExist(err) {
 		t.Errorf("ast-mcp must not run for a service not named %s: %v", ASTServiceName, logLines(t, log))
 	}
-	if !registeredIn(cursor.ConfigPath(), "mcpServers", "ast") {
+	if !registeredIn(cursor.ConfigPath(), "mcpServers", "ast") || !registeredIn(antigravity.ConfigPath(), "mcpServers", "ast") {
 		t.Error("native writer should register the service")
 	}
 	if w := Warn.(*bytes.Buffer).String(); strings.Count(w, "only writes an entry named") != 1 {

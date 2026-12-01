@@ -17,14 +17,18 @@ func TestDefaultTargets(t *testing.T) {
 	if !targets.Claude {
 		t.Error("DefaultTargets should have Claude=true")
 	}
+	if !targets.Antigravity {
+		t.Error("DefaultTargets should have Antigravity=true")
+	}
 }
 
 func TestTargetsFromConfig_WithAgentsConfig(t *testing.T) {
 	cfg := config.ManagerConfig{
 		Agents: &config.AgentsConfig{
-			OpenCode: true,
-			Cursor:   false,
-			Claude:   true,
+			OpenCode:    true,
+			Cursor:      false,
+			Claude:      true,
+			Antigravity: true,
 		},
 	}
 	targets := TargetsFromConfig(cfg)
@@ -37,11 +41,14 @@ func TestTargetsFromConfig_WithAgentsConfig(t *testing.T) {
 	if !targets.Claude {
 		t.Error("Should respect Claude from config")
 	}
+	if !targets.Antigravity {
+		t.Error("Should respect Antigravity from config")
+	}
 }
 
 func TestTargetsFromConfig_NoAgentsKey(t *testing.T) {
 	targets := TargetsFromConfig(config.ManagerConfig{})
-	if !targets.OpenCode || !targets.Cursor || !targets.Claude {
+	if !targets.OpenCode || !targets.Cursor || !targets.Claude || !targets.Antigravity {
 		t.Error("Should default to all true when no agents config specified")
 	}
 }
@@ -58,7 +65,7 @@ func TestTargetsFromConfig_PartialAgentsConfig(t *testing.T) {
 	cfg := config.ManagerConfig{
 		Agents: &config.AgentsConfig{
 			OpenCode: true,
-			// Cursor and Claude not set = false
+			// Cursor, Claude, and Antigravity not set = false
 		},
 	}
 	targets := TargetsFromConfig(cfg)
@@ -70,5 +77,8 @@ func TestTargetsFromConfig_PartialAgentsConfig(t *testing.T) {
 	}
 	if targets.Claude {
 		t.Error("Should default Claude to false when any agent is explicitly configured")
+	}
+	if targets.Antigravity {
+		t.Error("Should default Antigravity to false when any agent is explicitly configured")
 	}
 }

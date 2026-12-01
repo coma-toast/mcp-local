@@ -31,7 +31,7 @@ func callControlMCP(t *testing.T, lines ...string) []map[string]any {
 }
 
 func TestControlMCP_EndToEnd(t *testing.T) {
-	tempHome(t, "agents:\n  opencode: false\n  cursor: true\n  claude: false\nservices: []\n")
+	tempHome(t, "agents:\n  opencode: false\n  cursor: true\n  claude: false\n  antigravity: true\nservices: []\n")
 
 	resps := callControlMCP(t,
 		`{"jsonrpc":"2.0","id":1,"method":"initialize"}`,
@@ -71,7 +71,7 @@ func TestControlMCP_EndToEnd(t *testing.T) {
 	if !strings.Contains(toolText(5), `"active_tier": "complete"`) || !strings.Contains(toolText(5), `"execute_code"`) {
 		t.Errorf("list_tools output = %s", toolText(5))
 	}
-	if !strings.Contains(toolText(7), `"cursor": true`) {
+	if !strings.Contains(toolText(7), `"cursor": true`) || !strings.Contains(toolText(7), `"antigravity": true`) {
 		t.Errorf("service_status output = %s", toolText(7))
 	}
 	if !strings.Contains(toolText(8), `"removed": "ast"`) {
