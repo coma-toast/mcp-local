@@ -219,7 +219,7 @@ func (c *Client) Post(ctx context.Context, msg []byte, emit func([]byte) error) 
 		st := c.state()
 		if st.lost {
 			if err := c.reinit(ctx, st.gen); err != nil {
-				return err
+				return fmt.Errorf("re-initialize: %w", err)
 			}
 			continue
 		}
@@ -371,7 +371,7 @@ func (c *Client) Stream(ctx context.Context, cur *StreamCursor, emit func([]byte
 		st := c.state()
 		if st.lost {
 			if err := c.reinit(ctx, st.gen); err != nil {
-				return false, err
+				return false, fmt.Errorf("re-initialize: %w", err)
 			}
 			st = c.state()
 		}
