@@ -47,6 +47,15 @@ func (e *HTTPError) Error() string {
 	return msg
 }
 
+// Authorizer supplies bearer tokens and recovers from 401s (see internal/oauth).
+type Authorizer interface {
+	// Token returns the access token to send, or "" to send none.
+	Token(ctx context.Context) (string, error)
+	// Unauthorized handles a 401 for a request sent with token sent and the response's
+	// WWW-Authenticate header. It reports whether to retry the request.
+	Unauthorized(ctx context.Context, sent, wwwAuthenticate string) (bool, error)
+}
+
 // SessionExpiredError is a 404 to a request that carried a session id: the server no longer
 // knows the session (it restarted, or expired it).
 type SessionExpiredError struct{ Err *HTTPError }
@@ -64,6 +73,7 @@ type Client struct {
 	Timeout time.Duration          // max wait for POST response headers, and max silence on a POST response body; 0 = none
 	Logf    func(string, ...any)   // diagnostics; nil discards
 	Notify  func(msg []byte) error // server requests/notifications seen while re-initializing; nil drops
+	Auth    Authorizer             // nil = no OAuth; ignored when Header sets Authorization
 
 	initMu         sync.Mutex // serializes re-initialization
 	mu             sync.Mutex // guards the fields below
@@ -128,7 +138,53 @@ func (c *Client) newRequest(ctx context.Context, method string, body []byte, st 
 	if st != nil && st.version != "" {
 		req.Header.Set(HeaderProtocolVersion, st.version)
 	}
+	if c.Auth != nil && req.Header.Get("Authorization") == "" {
+		tok, err := c.Auth.Token(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if tok != "" {
+			req.Header.Set("Authorization", "Bearer "+tok)
+		}
+	}
 	return req, nil
+}
+
+// do builds and sends a request. On a 401 with an Authorizer it lets the Authorizer refresh
+// or log in, calls resumed (so a caller's idle watchdog restarts), and sends once more.
+func (c *Client) do(ctx context.Context, method string, body []byte, st *session, prep func(*http.Request), resumed func()) (*http.Response, error) {
+	for attempt := 0; ; attempt++ {
+		req, err := c.newRequest(ctx, method, body, st)
+		if err != nil {
+			return nil, err
+		}
+		if prep != nil {
+			prep(req)
+		}
+		resp, err := c.httpClient().Do(req)
+		if err != nil || resp.StatusCode != http.StatusUnauthorized || c.Auth == nil || attempt > 0 || c.Header.Get("Authorization") != "" {
+			return resp, err
+		}
+		sent := strings.TrimPrefix(req.Header.Get("Authorization"), "Bearer ")
+		challenge := resp.Header.Get("WWW-Authenticate")
+		herr := httpError(resp)
+		resp.Body.Close()
+		// A browser login can take minutes: don't let a request deadline or watchdog cut it
+		// off; the Authorizer bounds it itself.
+		retry, aerr := c.Auth.Unauthorized(context.WithoutCancel(ctx), sent, challenge)
+		if aerr != nil {
+			return nil, fmt.Errorf("%v: %w", herr, aerr)
+		}
+		if !retry {
+			return nil, herr
+		}
+		if resumed != nil {
+			resumed()
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, causeOr(ctx, err)
+		}
+	}
 }
 
 type envelope struct {
@@ -163,7 +219,7 @@ func (c *Client) Post(ctx context.Context, msg []byte, emit func([]byte) error) 
 		st := c.state()
 		if st.lost {
 			if err := c.reinit(ctx, st.gen); err != nil {
-				return err
+				return fmt.Errorf("re-initialize: %w", err)
 			}
 			continue
 		}
@@ -185,13 +241,10 @@ func (c *Client) post(ctx context.Context, msg []byte, st *session, emit func([]
 	defer cancel(nil)
 	wd := c.watchdog(cancel)
 	defer wd.stop()
-	req, err := c.newRequest(ctx, http.MethodPost, msg, st)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", acceptPost)
-	resp, err := c.httpClient().Do(req)
+	resp, err := c.do(ctx, http.MethodPost, msg, st, func(req *http.Request) {
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", acceptPost)
+	}, wd.kick)
 	if err != nil {
 		return causeOr(ctx, err)
 	}
@@ -318,7 +371,7 @@ func (c *Client) Stream(ctx context.Context, cur *StreamCursor, emit func([]byte
 		st := c.state()
 		if st.lost {
 			if err := c.reinit(ctx, st.gen); err != nil {
-				return false, err
+				return false, fmt.Errorf("re-initialize: %w", err)
 			}
 			st = c.state()
 		}
@@ -334,15 +387,12 @@ func (c *Client) Stream(ctx context.Context, cur *StreamCursor, emit func([]byte
 }
 
 func (c *Client) stream(ctx context.Context, st *session, cur *StreamCursor, emit func([]byte) error) (bool, error) {
-	req, err := c.newRequest(ctx, http.MethodGet, nil, st)
-	if err != nil {
-		return false, err
-	}
-	req.Header.Set("Accept", acceptStream)
-	if cur.LastEventID != "" {
-		req.Header.Set(HeaderLastEventID, cur.LastEventID)
-	}
-	resp, err := c.httpClient().Do(req)
+	resp, err := c.do(ctx, http.MethodGet, nil, st, func(req *http.Request) {
+		req.Header.Set("Accept", acceptStream)
+		if cur.LastEventID != "" {
+			req.Header.Set(HeaderLastEventID, cur.LastEventID)
+		}
+	}, nil)
 	if err != nil {
 		return false, err
 	}
