@@ -114,6 +114,7 @@ func addCommands() {
 	rootCmd.AddCommand(cmdJSON())
 	rootCmd.AddCommand(cmdServeFS())
 	rootCmd.AddCommand(cmdBridge())
+	rootCmd.AddCommand(cmdLogin(), cmdLogout())
 }
 
 // runHealth GETs each service's health_url and returns how many failed. Services

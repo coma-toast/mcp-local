@@ -38,6 +38,7 @@ type Options struct {
 	ReconnectDelay    time.Duration // first GET stream reconnect delay, doubled per failure (default 500ms)
 	MaxReconnectDelay time.Duration // cap on the GET stream reconnect delay (default 30s)
 	ShutdownGrace     time.Duration // how long in-flight requests may finish after stdin EOF (default 2s)
+	Auth              Authorizer    // OAuth token source; nil = none
 }
 
 type bridge struct {
@@ -76,7 +77,7 @@ func Run(ctx context.Context, o Options) error {
 		o.Log = log.New(io.Discard, "", 0)
 	}
 	b := &bridge{out: o.Stdout, log: o.Log, minDelay: o.ReconnectDelay, maxDelay: o.MaxReconnectDelay, calls: map[string]*call{}}
-	b.c = &Client{URL: o.URL, Header: o.Header, HTTP: o.HTTPClient, Timeout: o.Timeout, Logf: b.log.Printf, Notify: b.forward}
+	b.c = &Client{URL: o.URL, Header: o.Header, HTTP: o.HTTPClient, Timeout: o.Timeout, Logf: b.log.Printf, Notify: b.forward, Auth: o.Auth}
 	// Requests outlive stdin EOF (for the grace period) but not a signal.
 	reqCtx, cancelReqs := context.WithCancelCause(context.WithoutCancel(ctx))
 	defer cancelReqs(nil)

@@ -54,7 +54,7 @@ For any other MCP-capable IDE (Antigravity, Windsurf, Zed, etc.), point a stdio 
   - *Services:* `list_services`, `service_status`, `start_service`, `stop_service`, `restart_service`, `add_service`, `remove_service`
   - *Agents:* `register_service`, `deregister_service`
   - *Tools:* `list_tools` (config or `live: true`), `sync_tools`, `configure_tools`
-- **stdio ↔ HTTP Bridge (`mcp-local bridge <url>`):** Spec `2025-06-18` relay with session/protocol headers, SSE + GET notification stream reconnect (`Last-Event-ID`), transparent `404` session re-initialization, `--header`, and idle `--timeout` (`60s` default).
+- **stdio ↔ HTTP Bridge (`mcp-local bridge <url>`):** Spec `2025-06-18` relay with session/protocol headers, SSE + GET notification stream reconnect (`Last-Event-ID`), transparent `404` session re-initialization, `--header`, and idle `--timeout` (`60s` default). MCP OAuth for login-protected servers: on a `401` it discovers the authorization server, registers a client, runs a PKCE browser login, caches tokens in `~/.mcp-local/oauth/` (0600) and refreshes them; `mcp-local login|logout <service|url>` manage the login up front.
 - **Embedded Filesystem MCP (`type: filesystem`):** Serves `path` over Streamable HTTP (`/mcp`, `/health`) bound to `127.0.0.1:<port>` with 6 tools (`read_file`, `write_file`, `list_directory`, `search_files`, `get_file_info`, `create_directory`). Enforces localhost `Host`/`Origin`, `application/json` `POST`s, symlink-safe path resolution, 10 MiB body/read caps, and a 1,000-match search cap.
 - **Tool & Tier Management (`ast-context-cache`):** `tools sync`, `tools` TUI, `tools apply` (`~/.astcache/tools.json`), `json tools`, plus `AST_MCP_TIER` / `AST_MCP_CODE_MODE` / `AST_MCP_TOOLS_CONFIG` injection on start (restart after changes).
 - **React95 Web UI (`mcp-local ui`):** Retro Windows 95 desktop control plane (`http://127.0.0.1:7831`) embedded directly in the binary for managing `config.yaml`, service lifecycles, agent targets, AST tool tiers, live SSE logs, doctor checks, and IDE imports.
@@ -193,7 +193,9 @@ mcp-local registered [service]              # Show registration status per agent
 
 # MCP, Bridge & Tools
 mcp-local mcp                               # Run control-plane stdio MCP server
-mcp-local bridge <url> [--header k=v] [--timeout 60s]
+mcp-local bridge <url> [--header k=v] [--timeout 60s] [--no-login] [--no-oauth]
+mcp-local login <service|url> [--scope "a b"]   # browser OAuth login for the bridge
+mcp-local logout <service|url>
 mcp-local tools [sync|apply <service>]      # Tool tier TUI, sync, or write tools.json
 mcp-local json tools <service>              # Preview tools.json overrides
 mcp-local update [--check|--version vX.Y.Z|--force]
