@@ -42,6 +42,7 @@ func addCommands() {
 	addDoctor()
 	addUpdate()
 	addMCP()
+	addSkillsMCP()
 	addUI()
 
 	rootCmd.AddCommand(cmdList())
