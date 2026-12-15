@@ -213,7 +213,7 @@ agents: # omit to enable all; when present, only true hosts are managed
 
 services:
   - name: dragonfly
-    command: ${HOME}/git/dragonfly/ast-mcp
+    command: ${HOME}/git/dragonfly/dragonfly
     port: 7821
     type: http
     mcp_url: http://localhost:7821/mcp

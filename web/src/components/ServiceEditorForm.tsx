@@ -250,7 +250,7 @@ export const ServiceEditorForm: React.FC<ServiceEditorFormProps> = ({
                   <TextInput
                     value={form.command}
                     onChange={(e) => setForm({ ...form, command: e.target.value })}
-                    placeholder="${HOME}/git/dragonfly/ast-mcp or npx"
+                    placeholder="${HOME}/git/dragonfly/dragonfly or npx"
                     fullWidth
                   />
                 </div>

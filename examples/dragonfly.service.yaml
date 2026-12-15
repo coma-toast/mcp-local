@@ -2,7 +2,7 @@
 # ONNXRUNTIME_LIB: Apple Silicon Homebrew → /opt/homebrew/lib/libonnxruntime.dylib;
 # Intel macOS → /usr/local/lib/libonnxruntime.dylib often; Linux → see dragonfly Makefile.
 - name: dragonfly
-  command: ${HOME}/git/dragonfly/ast-mcp
+  command: ${HOME}/git/dragonfly/dragonfly
   port: 7821
   type: http
   mcp_url: http://localhost:7821/mcp

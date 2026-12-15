@@ -257,7 +257,7 @@ export const SERVICE_PRESETS: ServicePreset[] = [
     service: makeSvc({
       name: 'dragonfly',
       type: 'http',
-      command: '${HOME}/git/dragonfly/ast-mcp',
+      command: '${HOME}/git/dragonfly/dragonfly',
       port: 7821,
       mcp_url: 'http://localhost:7821/mcp',
       health_url: 'http://localhost:7821/health',
