@@ -21,7 +21,15 @@ type fileEntry struct {
 
 func DefaultToolsConfigPath() string {
 	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".astcache", "tools.json")
+	primary := filepath.Join(home, ".dragonfly", "tools.json")
+	if _, err := os.Stat(primary); err == nil {
+		return primary
+	}
+	legacy := filepath.Join(home, ".astcache", "tools.json")
+	if _, err := os.Stat(legacy); err == nil {
+		return legacy
+	}
+	return primary
 }
 
 func ToolsConfigPath(svc config.ServiceConfig) string {
@@ -143,6 +151,9 @@ func ApplyStartEnv(env []string, svc config.ServiceConfig) ([]string, error) {
 			return env, fmt.Errorf("write tools config: %w", err)
 		}
 	}
-	env = append(env, fmt.Sprintf("AST_MCP_TOOLS_CONFIG=%s", path))
+	env = append(env,
+		fmt.Sprintf("DRAGONFLY_MCP_TOOLS_CONFIG=%s", path),
+		fmt.Sprintf("AST_MCP_TOOLS_CONFIG=%s", path),
+	)
 	return env, nil
 }

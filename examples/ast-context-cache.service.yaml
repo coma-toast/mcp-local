@@ -1,3 +1,4 @@
+# Legacy alias for examples/dragonfly.service.yaml (kept for ast-context-cache backwards compatibility).
 # Append this block to `services:` in ~/.mcp-local/config.yaml (keep list indentation aligned).
 # ONNXRUNTIME_LIB: Apple Silicon Homebrew → /opt/homebrew/lib/libonnxruntime.dylib;
 # Intel macOS → /usr/local/lib/libonnxruntime.dylib often; Linux → see ast-context-cache Makefile.

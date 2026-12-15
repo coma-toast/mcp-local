@@ -1,0 +1,18 @@
+# Append this block to `services:` in ~/.mcp-local/config.yaml (keep list indentation aligned).
+# ONNXRUNTIME_LIB: Apple Silicon Homebrew → /opt/homebrew/lib/libonnxruntime.dylib;
+# Intel macOS → /usr/local/lib/libonnxruntime.dylib often; Linux → see dragonfly Makefile.
+- name: dragonfly
+  command: ${HOME}/git/dragonfly/ast-mcp
+  port: 7821
+  type: http
+  mcp_url: http://localhost:7821/mcp
+  health_url: http://localhost:7821/health
+  dashboard_url: http://localhost:7830
+  installer: dragonfly
+  log: ${HOME}/.mcp-local/dragonfly.log
+  description: Dragonfly MCP (7821) + dashboard (7830)
+  env:
+    ONNXRUNTIME_LIB: /opt/homebrew/lib/libonnxruntime.dylib
+  build_command: "cd ${HOME}/git/dragonfly && make build"
+  deps:
+    - ${HOME}/git/dragonfly/model/model.onnx

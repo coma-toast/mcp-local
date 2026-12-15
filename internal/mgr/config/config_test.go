@@ -171,10 +171,13 @@ func TestEffectiveInstaller(t *testing.T) {
 		svc  ServiceConfig
 		want string
 	}{
+		{"dragonfly basename", ServiceConfig{Command: "/home/u/git/dragonfly/dragonfly"}, InstallerDragonfly},
 		{"ast-mcp basename", ServiceConfig{Command: "/home/u/git/ast-context-cache/ast-mcp"}, InstallerASTMCP},
 		{"other command", ServiceConfig{Command: "/usr/bin/other"}, ""},
-		{"explicit native", ServiceConfig{Command: "/x/ast-mcp", Installer: InstallerNative}, ""},
-		{"explicit installer", ServiceConfig{Command: "/usr/bin/other", Installer: "ast-mcp"}, InstallerASTMCP},
+		{"explicit native", ServiceConfig{Command: "/x/dragonfly", Installer: InstallerNative}, ""},
+		{"explicit native ast-mcp", ServiceConfig{Command: "/x/ast-mcp", Installer: InstallerNative}, ""},
+		{"explicit dragonfly", ServiceConfig{Command: "/usr/bin/other", Installer: InstallerDragonfly}, InstallerDragonfly},
+		{"explicit ast-mcp", ServiceConfig{Command: "/usr/bin/other", Installer: InstallerASTMCP}, InstallerASTMCP},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -182,6 +185,20 @@ func TestEffectiveInstaller(t *testing.T) {
 				t.Errorf("EffectiveInstaller() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestIsDragonflyInstaller(t *testing.T) {
+	if !IsDragonflyInstaller(InstallerDragonfly) {
+		t.Errorf("IsDragonflyInstaller(%q) = false, want true", InstallerDragonfly)
+	}
+	if !IsDragonflyInstaller(InstallerASTMCP) {
+		t.Errorf("IsDragonflyInstaller(%q) = false, want true", InstallerASTMCP)
+	}
+	for _, inst := range []string{"", InstallerNative, "other"} {
+		if IsDragonflyInstaller(inst) {
+			t.Errorf("IsDragonflyInstaller(%q) = true, want false", inst)
+		}
 	}
 }
 

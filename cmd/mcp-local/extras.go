@@ -874,7 +874,7 @@ func cmdTools() *cobra.Command {
 func cmdToolsApply() *cobra.Command {
 	return &cobra.Command{
 		Use:     "apply <service>",
-		Short:   "Write ~/.astcache/tools.json from config (restart service to load)",
+		Short:   "Write ~/.dragonfly/tools.json (or legacy ~/.astcache/tools.json) from config (restart service to load)",
 		Args:    cobra.ExactArgs(1),
 		Example: `  mcp-local tools apply my-server`,
 		RunE: func(cmd *cobra.Command, args []string) error {

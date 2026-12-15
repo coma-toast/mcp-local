@@ -15,11 +15,11 @@ import (
 	"github.com/coma-toast/mcp-local/internal/mgr/opencode"
 )
 
-const fakeASTMCP = `#!/bin/sh
+const fakeInstallerScript = `#!/bin/sh
 echo "$*" >> "$FAKE_AST_LOG"
 if [ "$1" = "--version" ]; then
   echo "note: 9.9.9 is available" >&2
-  echo "ast-mcp ${FAKE_AST_VERSION:-v4.0.0}"
+  echo "${FAKE_AST_PROG:-ast-mcp} ${FAKE_AST_VERSION:-v4.0.0}"
   exit 0
 fi
 echo '{"changes":[{"path":"/tmp/x.json","kind":"'"$1"'","diff":"","skipped":false,"reason":"conflict here"}],"status":[],"warnings":["heads up"]}'
@@ -29,21 +29,27 @@ exit ${FAKE_AST_EXIT:-0}
 // setup redirects HOME, installs a fake ast-mcp, and returns the service plus its arg log path.
 func setup(t *testing.T, version string, exit string) (config.ServiceConfig, string) {
 	t.Helper()
+	return setupBinary(t, "ast-mcp", "ast-mcp", ASTServiceName, version, exit)
+}
+
+func setupBinary(t *testing.T, binName, progName, svcName, version, exit string) (config.ServiceConfig, string) {
+	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	bin := filepath.Join(t.TempDir(), "ast-mcp")
-	if err := os.WriteFile(bin, []byte(fakeASTMCP), 0o755); err != nil {
+	bin := filepath.Join(t.TempDir(), binName)
+	if err := os.WriteFile(bin, []byte(fakeInstallerScript), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	log := filepath.Join(t.TempDir(), "args.log")
 	t.Setenv("FAKE_AST_LOG", log)
+	t.Setenv("FAKE_AST_PROG", progName)
 	t.Setenv("FAKE_AST_VERSION", version)
 	t.Setenv("FAKE_AST_EXIT", exit)
 	var warn bytes.Buffer
 	orig := Warn
 	Warn = &warn
 	t.Cleanup(func() { Warn = orig })
-	return config.ServiceConfig{Name: "ast-context-cache", Command: bin, MCPType: "http", Port: 7821}, log
+	return config.ServiceConfig{Name: svcName, Command: bin, MCPType: "http", Port: 7821}, log
 }
 
 func logLines(t *testing.T, path string) []string {
@@ -177,8 +183,11 @@ func TestParseVersion(t *testing.T) {
 		{"ast-mcp 4.0.1\n", 4, true},
 		{"ast-mcp 10.1.2-rc1 (deadbeef)", 10, true},
 		{"starting\nast-mcp 4.2.0\n", 4, true},
+		{"dragonfly v5.0.45", 5, true},
+		{"dragonfly 5.0.45\n", 5, true},
 		{"3.0.40\n", 0, false},
 		{"ast-mcp-helper 9.0.0", 0, false},
+		{"dragonfly-helper 9.0.0", 0, false},
 		{"update to 9.9.9: ast-mcp", 0, false},
 		{"dev", 0, false},
 	}
@@ -190,6 +199,47 @@ func TestParseVersion(t *testing.T) {
 	}
 }
 
+func TestRegisterAll_DelegatesDragonfly(t *testing.T) {
+	cases := []struct {
+		name      string
+		binName   string
+		progName  string
+		installer string
+	}{
+		{"auto dragonfly binary", "dragonfly", "dragonfly", ""},
+		{"auto ast-mcp binary", "ast-mcp", "ast-mcp", ""},
+		{"explicit dragonfly installer", "custom-bin", "dragonfly", config.InstallerDragonfly},
+		{"explicit ast-mcp installer", "custom-bin", "ast-mcp", config.InstallerASTMCP},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, log := setupBinary(t, tc.binName, tc.progName, DragonflyServiceName, "v5.0.45", "0")
+			svc.Installer = tc.installer
+			if err := RegisterAll([]config.ServiceConfig{svc}, DefaultTargets()); err != nil {
+				t.Fatalf("RegisterAll: %v", err)
+			}
+			want := []string{
+				"--version",
+				"install --target opencode --component mcp --yes --json --mcp-url http://localhost:7821/mcp --server-name dragonfly",
+				"install --target cursor --component mcp --yes --json --mcp-url http://localhost:7821/mcp --server-name dragonfly",
+				"install --target claude_desktop --component mcp --yes --json --mcp-url http://localhost:7821/mcp --server-name dragonfly",
+			}
+			if got := logLines(t, log); strings.Join(got, "\n") != strings.Join(want, "\n") {
+				t.Errorf("args:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+			}
+			resp, err := Deregister(svc, HostClaude, false)
+			if err != nil || resp != Removed {
+				t.Fatalf("Deregister = %v, %v", resp, err)
+			}
+			got := logLines(t, log)
+			wantUninstall := "uninstall --target claude_desktop --component mcp --yes --json --mcp-url http://localhost:7821/mcp --server-name dragonfly"
+			if got[len(got)-1] != wantUninstall {
+				t.Errorf("uninstall args = %q, want %q", got[len(got)-1], wantUninstall)
+			}
+		})
+	}
+}
+
 func TestRegisterAll_DelegatesOnlyForASTContextCache(t *testing.T) {
 	svc, log := setup(t, "4.0.0", "0")
 	svc.Name = "ast"
@@ -197,7 +247,7 @@ func TestRegisterAll_DelegatesOnlyForASTContextCache(t *testing.T) {
 		t.Fatalf("RegisterAll: %v", err)
 	}
 	if _, err := os.Stat(log); !os.IsNotExist(err) {
-		t.Errorf("ast-mcp must not run for a service not named %s: %v", ASTServiceName, logLines(t, log))
+		t.Errorf("dragonfly/ast-mcp must not run for a service not named %s or %s: %v", DragonflyServiceName, ASTServiceName, logLines(t, log))
 	}
 	if !registeredIn(cursor.ConfigPath(), "mcpServers", "ast") || !registeredIn(antigravity.ConfigPath(), "mcpServers", "ast") {
 		t.Error("native writer should register the service")

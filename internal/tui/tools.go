@@ -244,7 +244,7 @@ func (m toolModel) toolRowsHeight() int {
 	return 3
 }
 
-// tierLabel shows the configured tier, else ast-context-cache's built-in one,
+// tierLabel shows the configured tier, else Dragonfly's (formerly ast-context-cache) built-in one,
 // else "server default" for tools mcp-local has no built-in tier for.
 func tierLabel(tool config.ToolConfig) string {
 	if tool.Tier != "" {

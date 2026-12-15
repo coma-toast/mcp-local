@@ -126,7 +126,7 @@ func GetUptime(pid int) string {
 }
 
 // FetchHealth GETs healthURL and reports whether the service says it is healthy, with a
-// one-line reason when it isn't. It understands the JSON shape ast-context-cache serves
+// one-line reason when it isn't. It understands the JSON shape Dragonfly (formerly ast-context-cache) serves
 // (status, embed_error, startup_message) and treats any other 2xx body as healthy.
 func FetchHealth(healthURL string) (bool, string) {
 	if healthURL == "" {

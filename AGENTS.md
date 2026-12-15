@@ -4,12 +4,12 @@ Guidance for AI coding assistants operating on or through **mcp-local**, the loc
 
 ## What this tool is
 
-**mcp-local** supervises local MCP server processes and keeps agent editor configs in sync. It is **not** an MCP server—tools (`tools/list`, etc.) belong to the servers it starts (e.g. ast-context-cache). The one transport piece it implements is `mcp-local bridge <url>`, a stdio ↔ Streamable HTTP relay for hosts that can only launch stdio servers (Claude Desktop).
+**mcp-local** supervises local MCP server processes and keeps agent editor configs in sync. It is **not** an MCP server—tools (`tools/list`, etc.) belong to the servers it starts (e.g. Dragonfly, formerly `ast-context-cache`). The one transport piece it implements is `mcp-local bridge <url>`, a stdio ↔ Streamable HTTP relay for hosts that can only launch stdio servers (Claude Desktop).
 
-| Responsibility | mcp-local | MCP server (e.g. ast-mcp) |
+| Responsibility | mcp-local | MCP server (e.g. `dragonfly` / `ast-mcp`) |
 |----------------|-----------|---------------------------|
 | Start/stop/restart binaries | Yes | N/A |
-| Register `mcp.json` / `opencode.jsonc` / Claude Desktop / Antigravity | Yes (delegates to `ast-mcp install` for ast-context-cache v4+) | `ast-mcp install` |
+| Register `mcp.json` / `opencode.jsonc` / Claude Desktop / Antigravity | Yes (delegates to `dragonfly install` / legacy `ast-mcp install` for v4+) | `dragonfly install` / `ast-mcp install` |
 | stdio → HTTP relay (`mcp-local bridge`) | Yes | Serves Streamable HTTP |
 | Tool tier policy file (`tools.json`) | Writes from config | Reads at startup |
 | Serve MCP over HTTP/stdio | No | Yes |
@@ -21,7 +21,7 @@ Guidance for AI coding assistants operating on or through **mcp-local**, the loc
 | `~/.mcp-local/config.yaml` | Source of truth for services and tool overrides |
 | `~/.mcp-local/pids/<name>.pid` | PID plus start time of each process mcp-local started (JSON; legacy plain-PID files are still read) |
 | `~/.mcp-local/logs/<name>.log` | Default service log (0600) when `log:` is not set |
-| `~/.astcache/tools.json` | Per-tool `enabled` / `tier` / `description` for ast-context-cache |
+| `~/.dragonfly/tools.json` (or legacy `~/.astcache/tools.json`) | Per-tool `enabled` / `tier` / `description` for Dragonfly (`ast-context-cache`) |
 | `~/.cursor/mcp.json` | Cursor MCP entries (`mcpServers`) |
 | `~/.config/opencode/opencode.jsonc` (or `.json`) | OpenCode MCP entries (`mcp`) |
 | Claude Desktop config | OS-specific `claude_desktop_config.json`; see `internal/mgr/claudedesktop` |
@@ -100,7 +100,7 @@ Entry shapes per host:
 
 Claude Desktop cannot connect to HTTP servers itself, so HTTP services run through `mcp-local bridge`.
 
-**ast-context-cache delegation:** a service named `ast-context-cache` whose `command` basename is `ast-mcp` defaults to `installer: ast-mcp` (set `installer: native` to opt out); other names use mcp-local's writers with a warning. For those HTTP services, register/deregister run `<command> install|uninstall --target <opencode|cursor|claude_desktop> --component mcp --yes --json --mcp-url <mcp_url>` instead of mcp-local's writers. If `<command> --version` is below 4.0.0 (or fails), or the installer exits 4 (unsupported), mcp-local falls back to its own writer and prints a warning. Errors from any host are collected and reported together; other hosts still get updated.
+**Dragonfly / ast-context-cache delegation:** a service named `dragonfly` or legacy `ast-context-cache` whose `command` basename is `dragonfly` or `ast-mcp` (or `installer: dragonfly` / `installer: ast-mcp`) delegates registration (set `installer: native` to opt out); other names use mcp-local's writers with a warning. For those HTTP services, register/deregister run `<command> install|uninstall --target <opencode|cursor|claude_desktop> --component mcp --yes --json --mcp-url <mcp_url>` (plus `--server-name dragonfly` when `name: dragonfly`) instead of mcp-local's writers. If `<command> --version` is below 4.0.0 (or fails), or the installer exits 4 (unsupported), mcp-local falls back to its own writer and prints a warning. Errors from any host are collected and reported together; other hosts still get updated.
 
 ### stdio bridge
 
@@ -113,27 +113,27 @@ mcp-local logout context                                          # forget ~/.mc
 
 Newline-delimited JSON-RPC on stdin is POSTed to the URL (`Accept: application/json, text/event-stream`); JSON and SSE responses come back one message per stdout line. It keeps `Mcp-Session-Id` / `MCP-Protocol-Version`, forwards the server's GET SSE stream when offered, turns HTTP failures on requests into JSON-RPC errors (`code -32000`), exits 0 on stdin EOF (sending DELETE for the session), and logs only to stderr. On a 404 for its session it replays the cached `initialize` / `notifications/initialized` (the replayed response is not forwarded) and retries once. `--timeout` is a header and idle timeout, not a cap on the whole call. Batches get `-32600` per request, and invalid JSON gets `-32700`.
 
-### ast-context-cache tool tiers
+### Dragonfly (ast-context-cache) tool tiers
 
-ast-mcp reads **`~/.astcache/tools.json`** and **`AST_MCP_TIER`** only at **process start**. After changing tools in config or TUI, **restart** the service.
+Dragonfly (`ast-mcp` / `dragonfly`) reads **`~/.dragonfly/tools.json`** (or legacy **`~/.astcache/tools.json`**) and **`AST_MCP_TIER`** only at **process start**. After changing tools in config or TUI, **restart** the service.
 
 ```bash
-mcp-local start ast-context-cache          # must be running for sync
-mcp-local tools sync ast-context-cache     # MCP tools/list → config.yaml
+mcp-local start dragonfly                  # must be running for sync (legacy: ast-context-cache)
+mcp-local tools sync dragonfly             # MCP tools/list → config.yaml
 mcp-local tools                            # TUI: enable/tier/description
-mcp-local tools apply ast-context-cache    # write tools.json (no restart)
-mcp-local restart ast-context-cache        # load tools.json + env
-mcp-local json tools ast-context-cache     # preview overrides JSON
+mcp-local tools apply dragonfly            # write tools.json (no restart)
+mcp-local restart dragonfly                # load tools.json + env
+mcp-local json tools dragonfly             # preview overrides JSON
 ```
 
 Config fields (see [README.md](README.md#config-reference)):
 
 - `active_tier` → `AST_MCP_TIER` (`core` | `extended` | `complete`)
 - `code_mode` / `no_code_mode` → `AST_MCP_CODE_MODE`
-- `tools_config_path` → `AST_MCP_TOOLS_CONFIG` (non-default path)
-- `tools:` list → merged into tools.json on start (via `asttools.ApplyStartEnv`); entries for tools without a config override (e.g. set in the ast dashboard) are kept. A tool with no `enabled:` key is enabled; `tools sync` stores only your own descriptions, not the server's.
+- `tools_config_path` → `DRAGONFLY_MCP_TOOLS_CONFIG` and `AST_MCP_TOOLS_CONFIG` (both emitted when `tools:` or `tools_config_path` is set)
+- `tools:` list → merged into tools.json on start (via `asttools.ApplyStartEnv`); entries for tools without a config override (e.g. set in the Dragonfly dashboard) are kept. A tool with no `enabled:` key is enabled; `tools sync` stores only your own descriptions, not the server's.
 
-**Do not** set `AST_MCP_DISABLED_TOOLS`—ast-context-cache does not read it.
+**Do not** set `AST_MCP_DISABLED_TOOLS`—Dragonfly does not read it.
 
 ### Configuration editing
 
@@ -165,25 +165,25 @@ mcp-local update --check         # is a newer release out? (`mcp-local update` i
 
 ## Common agent scenarios
 
-### User says ast MCP tools are missing
+### User says Dragonfly / ast MCP tools are missing
 
-1. `mcp-local status --plain` — is `ast-context-cache` running?
+1. `mcp-local status --plain` — is `dragonfly` (or `ast-context-cache`) running?
 2. Check `active_tier` in config; suggest `complete` if they need `execute_code`.
-3. Check `~/.astcache/tools.json` for `"enabled": false`.
-4. `mcp-local restart ast-context-cache` after any tier/tools change.
+3. Check `~/.dragonfly/tools.json` (or legacy `~/.astcache/tools.json`) for `"enabled": false`.
+4. `mcp-local restart dragonfly` after any tier/tools change.
 
 ### User wants Cursor to see the server
 
 1. Ensure `agents.cursor: true` and service has `mcp_url` (HTTP) or `command`+`args` (stdio).
-2. `mcp-local register ast-context-cache` or `mcp-local restart ast-context-cache`.
+2. `mcp-local register dragonfly` or `mcp-local restart dragonfly`.
 3. Tell the user Cursor may need **MCP reload** or restart; mcp-local only writes `mcp.json`.
 
-### User changed ast-context-cache code
+### User changed Dragonfly code
 
 ```bash
-mcp-local rebuild ast-context-cache
+mcp-local rebuild dragonfly
 # or
-mcp-local restart ast-context-cache   # runs build_command unless no_build_on_start
+mcp-local restart dragonfly   # runs build_command unless no_build_on_start
 ```
 
 ### Add a new stdio MCP server
@@ -201,7 +201,7 @@ mcp-local registered my-server
 ## Limitations (do not promise otherwise)
 
 - **JSONC:** comments, trailing commas, key order, and formatting are preserved; only mcp-local's own entries are rewritten.
-- **Entry names:** deregistration removes only an entry whose name exactly equals the service name; a bare `deregister` also skips entries mcp-local didn't write (recorded in `~/.mcp-local/written-entries.json`). Delegated `ast-mcp install` entries are named by ast-mcp, so `mcp-local registered` may not see them under a different service name.
+- **Entry names:** deregistration removes only an entry whose name exactly equals the service name; a bare `deregister` also skips entries mcp-local didn't write (recorded in `~/.mcp-local/written-entries.json`). Delegated `dragonfly install` / `ast-mcp install` entries are named `dragonfly` or `ast-context-cache`, so `mcp-local registered` may not see them under a different service name.
 - **Catalog browse:** `mcp-local browse` / MCP Registry install TUI is **not** implemented yet (see [docs/goal-alignment-plan.md](docs/goal-alignment-plan.md)).
 - **Remote OAuth MCPs:** registration may work in agent JSON; mcp-local does not run OAuth flows.
 - **Cursor env for HTTP tier:** HTTP entries use `url` only; tier for Cursor may require manual `env` in `mcp.json` if not using stdio.
@@ -245,5 +245,5 @@ Layout:
 
 ## Related projects
 
-- **[ast-context-cache](https://github.com/coma-toast/ast-context-cache)** — MCP server; tool policy schema in `skills/tools.json.example` and that repo’s `AGENTS.md`.
+- **[Dragonfly](https://github.com/coma-toast/dragonfly)** (formerly `ast-context-cache`) — MCP server; tool policy schema in `skills/tools.json.example` and that repo’s `AGENTS.md`.
 - Human-oriented overview: [README.md](README.md).
