@@ -1,27 +1,28 @@
-# Starter ~/.mcp-local/config.yaml — ast-context-cache only.
+# Starter ~/.mcp-local/config.yaml — Dragonfly (formerly ast-context-cache) only.
 # Agent guide: AGENTS.md in the mcp-local repo.
 # Install: mkdir -p ~/.mcp-local && cp examples/config.starter.yaml ~/.mcp-local/config.yaml
-# Then: build once in ~/git/ast-context-cache (`make build`), adjust ONNXRUNTIME_LIB if needed, `mcp-local start ast-context-cache`
+# Then: build once in ~/git/dragonfly (`make build`), adjust ONNXRUNTIME_LIB if needed, `mcp-local start dragonfly`
 #
-# Tool tiers: `mcp-local tools sync ast-context-cache` → `mcp-local tools` → `tools apply` → `restart`
+# Tool tiers: `mcp-local tools sync dragonfly` → `mcp-local tools` → `tools apply` → `restart`
 agents:
   opencode: true
   cursor: true
 
 services:
-  - name: ast-context-cache
-    command: ${HOME}/git/ast-context-cache/ast-mcp
+  - name: dragonfly
+    command: ${HOME}/git/dragonfly/dragonfly
     port: 7821
     type: http
     mcp_url: http://localhost:7821/mcp
     health_url: http://localhost:7821/health
     dashboard_url: http://localhost:7830
-    log: ${HOME}/.mcp-local/ast-context-cache.log
-    description: ast-context-cache MCP + dashboard
+    installer: dragonfly
+    log: ${HOME}/.mcp-local/dragonfly.log
+    description: Dragonfly MCP + dashboard
     active_tier: complete
     env:
       ONNXRUNTIME_LIB: /opt/homebrew/lib/libonnxruntime.dylib
-    build_command: "cd ${HOME}/git/ast-context-cache && make build"
+    build_command: "cd ${HOME}/git/dragonfly && make build"
     deps:
-      - ${HOME}/git/ast-context-cache/model/model.onnx
+      - ${HOME}/git/dragonfly/model/model.onnx
     tools: []

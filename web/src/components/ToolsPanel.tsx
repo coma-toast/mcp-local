@@ -169,7 +169,7 @@ export const ToolsPanel: React.FC<ToolsPanelProps> = ({ service, onNotify, onAft
                 setToolsPath(e.target.value);
                 setDirty(true);
               }}
-              placeholder="~/.astcache/tools.json"
+              placeholder="~/.dragonfly/tools.json"
               fullWidth
             />
           </div>

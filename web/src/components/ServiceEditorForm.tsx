@@ -100,7 +100,8 @@ const tierOptions = [
 
 const installerOptions = [
   { value: '', label: 'Auto-detect' },
-  { value: 'ast-mcp', label: 'ast-mcp (delegated)' },
+  { value: 'dragonfly', label: 'dragonfly (delegated)' },
+  { value: 'ast-mcp', label: 'ast-mcp (legacy delegated)' },
   { value: 'native', label: 'native (mcp-local)' },
 ];
 
@@ -199,7 +200,7 @@ export const ServiceEditorForm: React.FC<ServiceEditorFormProps> = ({
               <TextInput
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="e.g. ast-context-cache"
+                placeholder="e.g. dragonfly"
                 fullWidth
               />
             </div>
@@ -249,7 +250,7 @@ export const ServiceEditorForm: React.FC<ServiceEditorFormProps> = ({
                   <TextInput
                     value={form.command}
                     onChange={(e) => setForm({ ...form, command: e.target.value })}
-                    placeholder="${HOME}/git/ast-context-cache/ast-mcp or npx"
+                    placeholder="${HOME}/git/dragonfly/dragonfly or npx"
                     fullWidth
                   />
                 </div>
@@ -532,7 +533,7 @@ export const ServiceEditorForm: React.FC<ServiceEditorFormProps> = ({
               <TextInput
                 value={form.tools_config_path}
                 onChange={(e) => setForm({ ...form, tools_config_path: e.target.value })}
-                placeholder="~/.astcache/tools.json"
+                placeholder="~/.dragonfly/tools.json"
                 fullWidth
               />
             </div>

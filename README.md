@@ -2,7 +2,7 @@
 
 `mcp-local` is a unified local control plane for Model Context Protocol (MCP) servers. Define your stdio, HTTP, remote, and embedded filesystem servers once in `~/.mcp-local/config.yaml`, and `mcp-local` handles process lifecycles, agent config syncing, and tool-tier overrides.
 
-> **AI agents:** See [AGENTS.md](AGENTS.md) for command workflows, file paths, and `ast-context-cache` tier details.
+> **AI agents:** See [AGENTS.md](AGENTS.md) for command workflows, file paths, and Dragonfly (`ast-context-cache`) tier details.
 
 ---
 
@@ -49,14 +49,14 @@ For any other MCP-capable IDE (Antigravity, Windsurf, Zed, etc.), point a stdio 
 ## Features
 
 - **Lifecycle & Diagnostics:** `start`, `stop` (`--deregister` default `true`, verifies PID + start time and process group), `restart` (builds before stopping), `rebuild` (runs in `command` dir, 10m timeout), `status` (TUI or `--plain`), `doctor [--fix]` (orphans, port conflicts, stale PIDs, missing deps/registrations, low disk), `health`, `log`/`logs`, `open` (`http`/`https` `dashboard_url`).
-- **Multi-Agent Registration:** Syncs **OpenCode** (`~/.config/opencode/opencode.jsonc`), **Cursor** (`~/.cursor/mcp.json`), and **Claude Desktop** (`claude_desktop_config.json`, via `mcp-local bridge` for HTTP). Preserves JSONC comments, trailing commas, key order, UTF-8 BOM, CRLF, and user keys; backs up originals to `~/.mcp-local/backups/` (last 5 kept); refuses files with duplicate keys. Delegates `ast-context-cache` (`ast-mcp` v4+) to `ast-mcp install|uninstall` unless `installer: native`.
+- **Multi-Agent Registration:** Syncs **OpenCode** (`~/.config/opencode/opencode.jsonc`), **Cursor** (`~/.cursor/mcp.json`), and **Claude Desktop** (`claude_desktop_config.json`, via `mcp-local bridge` for HTTP). Preserves JSONC comments, trailing commas, key order, UTF-8 BOM, CRLF, and user keys; backs up originals to `~/.mcp-local/backups/` (last 5 kept); refuses files with duplicate keys. Delegates Dragonfly / legacy `ast-context-cache` (`dragonfly` or `ast-mcp` v4+) to `dragonfly|ast-mcp install|uninstall` unless `installer: native`.
 - **Control-Plane MCP (`mcp-local mcp`):** Exposes 12 tools over stdio JSON-RPC 2.0 so agents can manage your stack directly:
   - *Services:* `list_services`, `service_status`, `start_service`, `stop_service`, `restart_service`, `add_service`, `remove_service`
   - *Agents:* `register_service`, `deregister_service`
   - *Tools:* `list_tools` (config or `live: true`), `sync_tools`, `configure_tools`
 - **stdio ↔ HTTP Bridge (`mcp-local bridge <url>`):** Spec `2025-06-18` relay with session/protocol headers, SSE + GET notification stream reconnect (`Last-Event-ID`), transparent `404` session re-initialization, `--header`, and idle `--timeout` (`60s` default). MCP OAuth for login-protected servers: on a `401` it discovers the authorization server, registers a client, runs a PKCE browser login, caches tokens in `~/.mcp-local/oauth/` (0600) and refreshes them; `mcp-local login|logout <service|url>` manage the login up front.
 - **Embedded Filesystem MCP (`type: filesystem`):** Serves `path` over Streamable HTTP (`/mcp`, `/health`) bound to `127.0.0.1:<port>` with 6 tools (`read_file`, `write_file`, `list_directory`, `search_files`, `get_file_info`, `create_directory`). Enforces localhost `Host`/`Origin`, `application/json` `POST`s, symlink-safe path resolution, 10 MiB body/read caps, and a 1,000-match search cap.
-- **Tool & Tier Management (`ast-context-cache`):** `tools sync`, `tools` TUI, `tools apply` (`~/.astcache/tools.json`), `json tools`, plus `AST_MCP_TIER` / `AST_MCP_CODE_MODE` / `AST_MCP_TOOLS_CONFIG` injection on start (restart after changes).
+- **Tool & Tier Management (Dragonfly / legacy `ast-context-cache`):** `tools sync`, `tools` TUI, `tools apply` (`~/.dragonfly/tools.json`, falling back to `~/.astcache/tools.json`), `json tools`, plus `AST_MCP_TIER` / `AST_MCP_CODE_MODE` / `DRAGONFLY_MCP_TOOLS_CONFIG` + `AST_MCP_TOOLS_CONFIG` injection on start (restart after changes).
 - **React95 Web UI (`mcp-local ui`):** Retro Windows 95 desktop control plane (`http://127.0.0.1:7831`) embedded directly in the binary for managing `config.yaml`, service lifecycles, agent targets, AST tool tiers, live SSE logs, doctor checks, and IDE imports.
 - **Config Management:** First-run setup wizard TUI, `add`, `edit` (TUI), `remove`, `config` (`$EDITOR`/`$VISUAL` with flag support), `validate`, `import --from opencode|cursor|claude`, `list`.
 
@@ -212,13 +212,14 @@ agents: # omit to enable all; when present, only true hosts are managed
   claude: true
 
 services:
-  - name: ast-context-cache
-    command: ${HOME}/git/ast-context-cache/ast-mcp
+  - name: dragonfly
+    command: ${HOME}/git/dragonfly/dragonfly
     port: 7821
     type: http
     mcp_url: http://localhost:7821/mcp
     health_url: http://localhost:7821/health
     dashboard_url: http://localhost:7830
+    installer: dragonfly
     active_tier: complete
     build_command: "make build"
     env:
@@ -255,8 +256,8 @@ services:
 | `build_command`, `no_build_on_start` | Shell build command (runs in `command` dir, 10m timeout) and skip flag |
 | `path` | Root directory for `type: filesystem` |
 | `active_tier`, `code_mode`, `no_code_mode` | Injected as `AST_MCP_TIER` and `AST_MCP_CODE_MODE` |
-| `tools_config_path`, `tools` | Path to `tools.json` (default `~/.astcache/tools.json`) and per-tool overrides |
-| `installer` | `ast-mcp` (default for `ast-mcp` binary) or `native` |
+| `tools_config_path`, `tools` | Path to `tools.json` (default `~/.dragonfly/tools.json`, or legacy `~/.astcache/tools.json`) and per-tool overrides |
+| `installer` | `dragonfly` (default for `dragonfly` binary), legacy `ast-mcp` (default for `ast-mcp` binary), or `native` |
 | `description` | Human-readable description |
 
 </details>

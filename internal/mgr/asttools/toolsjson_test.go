@@ -71,21 +71,68 @@ func TestApplyStartEnv_setsTierAndToolsConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var hasTier, hasConfig bool
+	var hasTier, hasDragonflyConfig, hasASTConfig bool
 	for _, e := range env {
 		if e == "AST_MCP_TIER=extended" {
 			hasTier = true
 		}
+		if e == "DRAGONFLY_MCP_TOOLS_CONFIG="+path {
+			hasDragonflyConfig = true
+		}
 		if e == "AST_MCP_TOOLS_CONFIG="+path {
-			hasConfig = true
+			hasASTConfig = true
 		}
 	}
-	if !hasTier || !hasConfig {
+	if !hasTier || !hasDragonflyConfig || !hasASTConfig {
 		t.Fatalf("env: %v", env)
 	}
 	if _, err := os.Stat(path); err != nil {
 		t.Fatal("tools.json not written")
 	}
+}
+
+func TestDefaultToolsConfigPath(t *testing.T) {
+	t.Run("defaults to ~/.dragonfly/tools.json when neither exists", func(t *testing.T) {
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		want := filepath.Join(home, ".dragonfly", "tools.json")
+		if got := DefaultToolsConfigPath(); got != want {
+			t.Fatalf("DefaultToolsConfigPath() = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("falls back to existing ~/.astcache/tools.json", func(t *testing.T) {
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		legacy := filepath.Join(home, ".astcache", "tools.json")
+		if err := os.MkdirAll(filepath.Dir(legacy), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(legacy, []byte("{}\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := DefaultToolsConfigPath(); got != legacy {
+			t.Fatalf("DefaultToolsConfigPath() = %q, want %q", got, legacy)
+		}
+	})
+
+	t.Run("prefers ~/.dragonfly/tools.json when both exist", func(t *testing.T) {
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		primary := filepath.Join(home, ".dragonfly", "tools.json")
+		legacy := filepath.Join(home, ".astcache", "tools.json")
+		for _, p := range []string{primary, legacy} {
+			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, []byte("{}\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := DefaultToolsConfigPath(); got != primary {
+			t.Fatalf("DefaultToolsConfigPath() = %q, want %q", got, primary)
+		}
+	})
 }
 
 func TestMain(m *testing.M) {

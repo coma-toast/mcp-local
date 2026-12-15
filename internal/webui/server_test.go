@@ -176,7 +176,7 @@ func TestServiceCRUDToolsAndRawConfig(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("update tools: %d %s", rr.Code, rr.Body.String())
 	}
-	toolsJSONPath := filepath.Join(home, ".astcache", "tools.json")
+	toolsJSONPath := filepath.Join(home, ".dragonfly", "tools.json")
 	rawTools, err := os.ReadFile(toolsJSONPath)
 	if err != nil {
 		t.Fatalf("expected tools.json at %s: %v", toolsJSONPath, err)

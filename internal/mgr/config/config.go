@@ -43,7 +43,7 @@ type ServiceConfig struct {
 	NoCodeMode      bool              `yaml:"no_code_mode,omitempty"`
 	ToolsConfigPath string            `yaml:"tools_config_path,omitempty"`
 	Path            string            `yaml:"path,omitempty"`
-	// Installer delegates agent registration to the service's own CLI ("ast-mcp"),
+	// Installer delegates agent registration to the service's own CLI ("dragonfly" or legacy "ast-mcp"),
 	// or "native" to force mcp-local's writers. Empty = auto-detect from command.
 	Installer string `yaml:"installer,omitempty"`
 	// ExtraPorts are additional ports the service owns (e.g. dashboard, admin).
@@ -106,9 +106,15 @@ func portFromURL(raw string) int {
 }
 
 const (
-	InstallerASTMCP = "ast-mcp"
-	InstallerNative = "native"
+	InstallerDragonfly = "dragonfly"
+	InstallerASTMCP    = "ast-mcp"
+	InstallerNative    = "native"
 )
+
+// IsDragonflyInstaller reports whether inst delegates to the Dragonfly / ast-mcp CLI.
+func IsDragonflyInstaller(inst string) bool {
+	return inst == InstallerDragonfly || inst == InstallerASTMCP
+}
 
 // ToolConfig is one tool's settings. In YAML a missing `enabled:` means enabled, and
 // `enabled: true` is not written back.
@@ -171,10 +177,14 @@ func (s ServiceConfig) EffectiveInstaller() string {
 	case InstallerNative:
 		return ""
 	case "":
-		if filepath.Base(strings.TrimSpace(s.Command)) == InstallerASTMCP {
+		switch filepath.Base(strings.TrimSpace(s.Command)) {
+		case InstallerDragonfly:
+			return InstallerDragonfly
+		case InstallerASTMCP:
 			return InstallerASTMCP
+		default:
+			return ""
 		}
-		return ""
 	default:
 		return inst
 	}

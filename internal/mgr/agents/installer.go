@@ -14,24 +14,27 @@ import (
 	"github.com/coma-toast/mcp-local/internal/mgr/config"
 )
 
-// Delegation to `ast-mcp install|uninstall` for ast-context-cache services.
+// Delegation to `dragonfly install|uninstall` or `ast-mcp install|uninstall` for Dragonfly / ast-context-cache services.
 //
-// Contract of the ast CLI (v4+):
+// Contract of the Dragonfly / ast CLI (v4+):
 //
-//	<command> install|uninstall --target <opencode|cursor|claude_desktop> --component mcp --yes --json --mcp-url <url>
+//	<command> install|uninstall --target <opencode|cursor|claude_desktop> --component mcp --yes --json --mcp-url <url> [--server-name dragonfly]
 //	exit 0 ok, 2 confirmation required, 3 conflict/parse error, 4 unsupported
 //	--json: {"changes":[{"path","kind","diff","skipped","reason"}],"status":[{"target","component","status","path"}],"warnings":[...]}
 
 const MinASTMCPMajor = 4
 
-// ASTServiceName is the entry name `ast-mcp install` writes, so only a service with this name
-// can be delegated to it.
-const ASTServiceName = "ast-context-cache"
+// DragonflyServiceName and ASTServiceName are the entry names `dragonfly install` / `ast-mcp install`
+// can write, so only services with one of these names can be delegated to them.
+const (
+	DragonflyServiceName = "dragonfly"
+	ASTServiceName       = "ast-context-cache"
+)
 
 var (
 	installerTimeout = 60 * time.Second
 	versionTimeout   = 10 * time.Second
-	semverRe         = regexp.MustCompile(`(?m)^ast-mcp v?(\d+)\.(\d+)\.(\d+)`)
+	semverRe         = regexp.MustCompile(`(?m)^(?:dragonfly|ast-mcp) v?(\d+)\.(\d+)\.(\d+)`)
 )
 
 // astTargets maps mcp-local host names to ast-mcp install targets.
@@ -75,13 +78,13 @@ func newInstallers() *installers {
 // delegate runs the service's installer for host when the service has one and it is usable.
 // handled=false means the caller must use mcp-local's native writer.
 func (in *installers) delegate(s config.ServiceConfig, host, verb string) (handled, found bool, err error) {
-	if s.EffectiveInstaller() != config.InstallerASTMCP {
+	if !config.IsDragonflyInstaller(s.EffectiveInstaller()) {
 		return false, false, nil
 	}
-	if s.Name != ASTServiceName {
+	if s.Name != DragonflyServiceName && s.Name != ASTServiceName {
 		if !in.warned[s.Name] {
 			in.warned[s.Name] = true
-			fmt.Fprintf(Warn, "  ⚠️  %s: ast-mcp install only writes an entry named %s; using mcp-local's writers for %s\n", s.Name, ASTServiceName, s.Name)
+			fmt.Fprintf(Warn, "  ⚠️  %s: dragonfly/ast-mcp install only writes an entry named %s or %s; using mcp-local's writers for %s\n", s.Name, DragonflyServiceName, ASTServiceName, s.Name)
 		}
 		return false, false, nil
 	}
@@ -95,26 +98,26 @@ func (in *installers) delegate(s config.ServiceConfig, host, verb string) (handl
 	}
 	cmd := config.ExpandPath(strings.TrimSpace(s.Command))
 	if cmd == "" {
-		cmd = config.InstallerASTMCP
+		cmd = s.EffectiveInstaller()
 	}
 	if err := in.checkVersion(cmd); err != nil {
 		fmt.Fprintf(Warn, "  ⚠️  %s: %v; using mcp-local's %s writer\n", s.Name, err, host)
 		return false, false, nil
 	}
-	res, code, stderr, err := runInstaller(cmd, verb, target, url)
-	for _, w := range res.Warnings {
+	resp, code, stderr, err := runInstaller(cmd, verb, target, url, s.Name)
+	for _, w := range resp.Warnings {
 		fmt.Fprintf(Warn, "  ⚠️  %s (%s): %s\n", s.Name, host, w)
 	}
 	switch {
 	case err != nil:
 		return true, false, fmt.Errorf("%s %s: %w", cmd, verb, err)
 	case code == 0:
-		return true, res.changed(), nil
+		return true, resp.changed(), nil
 	case code == 4:
 		fmt.Fprintf(Warn, "  ⚠️  %s: %s %s does not support target %s; using mcp-local's writer\n", s.Name, cmd, verb, target)
 		return false, false, nil
 	}
-	return true, false, fmt.Errorf("%s %s --target %s exited %d (%s)%s", cmd, verb, target, code, exitMeaning(code), res.detail(stderr))
+	return true, false, fmt.Errorf("%s %s --target %s exited %d (%s)%s", cmd, verb, target, code, exitMeaning(code), resp.detail(stderr))
 }
 
 func (r installResult) changed() bool {
@@ -190,17 +193,21 @@ func parseVersion(s string) (int, string, bool) {
 	return major, strings.TrimPrefix(m[0], "v"), true
 }
 
-func runInstaller(cmd, verb, target, url string) (installResult, int, string, error) {
+func runInstaller(cmd, verb, target, url, serverName string) (installResult, int, string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), installerTimeout)
 	defer cancel()
-	c := exec.CommandContext(ctx, cmd, verb, "--target", target, "--component", "mcp", "--yes", "--json", "--mcp-url", url)
+	args := []string{verb, "--target", target, "--component", "mcp", "--yes", "--json", "--mcp-url", url}
+	if serverName == DragonflyServiceName {
+		args = append(args, "--server-name", DragonflyServiceName)
+	}
+	c := exec.CommandContext(ctx, cmd, args...)
 	var stdout, stderr bytes.Buffer
 	c.Stdout, c.Stderr = &stdout, &stderr
 	err := c.Run()
-	var res installResult
-	_ = json.Unmarshal(bytes.TrimSpace(stdout.Bytes()), &res)
+	var resp installResult
+	_ = json.Unmarshal(bytes.TrimSpace(stdout.Bytes()), &resp)
 	if exitErr, ok := err.(*exec.ExitError); ok {
-		return res, exitErr.ExitCode(), stderr.String(), nil
+		return resp, exitErr.ExitCode(), stderr.String(), nil
 	}
-	return res, 0, stderr.String(), err
+	return resp, 0, stderr.String(), err
 }
