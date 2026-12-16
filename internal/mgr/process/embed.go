@@ -43,6 +43,7 @@ func StartEmbedded(cfg config.ServiceConfig) (*Process, error) {
 	cmd := exec.Command(exe, args...)
 	cmd.Stdout = nil
 	cmd.Stderr = nil
+	cmd.Env = SanitizedDaemonEnv(os.Environ(), cfg.Env)
 
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 
