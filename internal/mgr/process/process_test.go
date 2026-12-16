@@ -364,3 +364,111 @@ func TestProcInfo_Self(t *testing.T) {
 		t.Errorf("exe %q does not match %q", exe, self)
 	}
 }
+
+func TestSanitizedDaemonEnv(t *testing.T) {
+	base := []string{
+		"PATH=/usr/local/bin:/usr/bin",
+		"HOME=/Users/tester",
+		"ORCA_PROVIDER_TREE=tree-1",
+		"ORCA_AGENT_SESSION_SPAWN_TOKEN=tok-1",
+		"ORCA_AGENT_SESSION_ID=sess-1",
+		"ANTIGRAVITY_SESSION_ID=ag-1",
+		"ANTIGRAVITY_FOO=bar",
+		"MY_ORCA_KEEP=yes",
+		"ORCA=no-underscore",
+	}
+	extra := map[string]string{
+		"SERVICE_TOKEN": "secret",
+		"LOG_LEVEL":     "debug",
+	}
+
+	got := SanitizedDaemonEnv(base, extra)
+	gotMap := make(map[string]string, len(got))
+	for _, entry := range got {
+		k, v, ok := strings.Cut(entry, "=")
+		if !ok {
+			t.Fatalf("unexpected env entry without '=': %q", entry)
+		}
+		gotMap[k] = v
+	}
+
+	for _, stripped := range []string{
+		"ORCA_PROVIDER_TREE",
+		"ORCA_AGENT_SESSION_SPAWN_TOKEN",
+		"ORCA_AGENT_SESSION_ID",
+		"ANTIGRAVITY_SESSION_ID",
+		"ANTIGRAVITY_FOO",
+	} {
+		if _, exists := gotMap[stripped]; exists {
+			t.Errorf("expected %s to be stripped, got %q", stripped, gotMap[stripped])
+		}
+	}
+
+	wantPreserved := map[string]string{
+		"PATH":          "/usr/local/bin:/usr/bin",
+		"HOME":          "/Users/tester",
+		"MY_ORCA_KEEP":  "yes",
+		"ORCA":          "no-underscore",
+		"SERVICE_TOKEN": "secret",
+		"LOG_LEVEL":     "debug",
+	}
+	for k, want := range wantPreserved {
+		if gotMap[k] != want {
+			t.Errorf("env[%s] = %q, want %q", k, gotMap[k], want)
+		}
+	}
+}
+
+func TestStartService_SanitizesSessionTreeEnv(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("ORCA_PROVIDER_TREE", "tree-abc")
+	t.Setenv("ORCA_AGENT_SESSION_SPAWN_TOKEN", "spawn-tok")
+	t.Setenv("ORCA_AGENT_SESSION_ID", "sess-123")
+	t.Setenv("ANTIGRAVITY_AGENT_ID", "ag-456")
+
+	outFile := filepath.Join(t.TempDir(), "env.txt")
+	cfg := config.ServiceConfig{
+		Name:    "envcheck",
+		Command: "/bin/sh",
+		Args:    []string{"-c", "env > " + outFile},
+		Env: map[string]string{
+			"EXPLICIT_SVC_VAR": "preserved",
+		},
+	}
+	pid := spawn(t, cfg)
+	if !waitGone(pid) {
+		t.Fatalf("envcheck process %d did not exit", pid)
+	}
+
+	raw, err := os.ReadFile(outFile)
+	if err != nil {
+		t.Fatalf("read child env output: %v", err)
+	}
+	childEnv := make(map[string]string)
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		if k, v, ok := strings.Cut(line, "="); ok {
+			childEnv[k] = v
+		}
+	}
+
+	for _, stripped := range []string{
+		"ORCA_PROVIDER_TREE",
+		"ORCA_AGENT_SESSION_SPAWN_TOKEN",
+		"ORCA_AGENT_SESSION_ID",
+		"ANTIGRAVITY_AGENT_ID",
+	} {
+		if _, exists := childEnv[stripped]; exists {
+			t.Errorf("child process inherited stripped env %s=%q", stripped, childEnv[stripped])
+		}
+	}
+	if childEnv["HOME"] != home {
+		t.Errorf("child HOME = %q, want %q", childEnv["HOME"], home)
+	}
+	if childEnv["PATH"] == "" {
+		t.Error("child PATH was empty")
+	}
+	if childEnv["EXPLICIT_SVC_VAR"] != "preserved" {
+		t.Errorf("child EXPLICIT_SVC_VAR = %q, want preserved", childEnv["EXPLICIT_SVC_VAR"])
+	}
+}

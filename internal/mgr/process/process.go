@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -108,6 +109,30 @@ func openLog(cfg config.ServiceConfig) (*os.File, string, error) {
 	return f, path, nil
 }
 
+// SanitizedDaemonEnv returns a copy of base with ORCA_* and ANTIGRAVITY_* session-tree
+// variables stripped, followed by explicit extra overrides in sorted key order.
+func SanitizedDaemonEnv(base []string, extra map[string]string) []string {
+	env := make([]string, 0, len(base)+len(extra))
+	for _, entry := range base {
+		key, _, _ := strings.Cut(entry, "=")
+		if strings.HasPrefix(key, "ORCA_") || strings.HasPrefix(key, "ANTIGRAVITY_") {
+			continue
+		}
+		env = append(env, entry)
+	}
+	if len(extra) > 0 {
+		keys := make([]string, 0, len(extra))
+		for k := range extra {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			env = append(env, fmt.Sprintf("%s=%s", k, extra[k]))
+		}
+	}
+	return env
+}
+
 // StartService spawns cfg.Command in its own session with output to the service log.
 // It does not build; call Build first.
 func StartService(cfg config.ServiceConfig) (*Process, error) {
@@ -128,10 +153,7 @@ func StartService(cfg config.ServiceConfig) (*Process, error) {
 	cmd := exec.Command(config.ExpandPath(cfg.Command), cfg.Args...)
 	cmd.Stdout = logFile
 	cmd.Stderr = logFile
-	env := os.Environ()
-	for k, v := range cfg.Env {
-		env = append(env, fmt.Sprintf("%s=%s", k, v))
-	}
+	env := SanitizedDaemonEnv(os.Environ(), cfg.Env)
 	env, err = asttools.ApplyStartEnv(env, cfg)
 	if err != nil {
 		return nil, err

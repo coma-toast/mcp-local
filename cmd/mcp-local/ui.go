@@ -312,6 +312,7 @@ func startUIService(st uiConfigState, openBrowser bool, out, errOut io.Writer) e
 	cmd := exec.Command(exe, args...)
 	cmd.Stdout = logFile
 	cmd.Stderr = logFile
+	cmd.Env = process.SanitizedDaemonEnv(os.Environ(), nil)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("failed to start ui service: %w", err)
